@@ -229,10 +229,36 @@ npm run build --workspace frontend
 
 ## Deployment Readiness
 
-- Frontend Vercel configuration: `frontend/vercel.json` (SPA rewrite).
-- Backend Render configuration: `render.yaml` (web service).
-- To deploy the frontend on Vercel, import the `frontend` folder as a Vite project.
-- To deploy the backend on Render, use the root `render.yaml`.
+### Frontend (Vercel)
+
+- Configuration file: `frontend/vercel.json` (SPA rewrite).
+- To deploy:
+  1. Push this repository to GitHub.
+  2. Import the `frontend` folder as a Vite project on Vercel.
+  3. Set the environment variable `VITE_API_URL` to your backend production URL, for example `https://mealbridge-api.onrender.com/api`.
+  4. Deploy.
+
+### Backend (Render)
+
+- Configuration file: `render.yaml` (web service).
+- To deploy:
+  1. Push this repository to GitHub.
+  2. Import the root of this repository on Render.
+  3. Set the environment variables:
+     - `MONGODB_URI` to your MongoDB Atlas connection string.
+     - `JWT_SECRET` to a strong secret.
+     - `CLIENT_URL` to your Vercel frontend URL.
+  4. Deploy.
+
+The backend exposes a health endpoint at `/api/health`.
+
+### MongoDB Atlas
+
+Set `MONGODB_URI` in `.env` to an Atlas connection string:
+
+```
+MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/mealbridge
+```
 
 ## Known Limitations
 

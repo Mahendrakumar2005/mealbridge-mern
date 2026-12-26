@@ -1,4 +1,5 @@
-const User = require('../models/User');
+﻿const User = require('../models/User');
+const authService = require('../services/authService');
 const ApiResponse = require('../utils/ApiResponse');
 const asyncHandler = require('../utils/asyncHandler');
 
@@ -8,13 +9,12 @@ exports.getProfile = asyncHandler(async (req, res) => {
 });
 
 exports.updateProfile = asyncHandler(async (req, res) => {
-  const updates = { ...req.body };
-  if (updates.name !== undefined) updates.name = updates.name.trim();
-  if (updates.password) {
-    const authService = require('../services/authService');
-    updates.passwordHash = await authService.hashPassword(updates.password);
-    delete updates.password;
+  const updates = {};
+  if (req.body.name !== undefined) updates.name = String(req.body.name).trim();
+  if (req.body.contactInfo !== undefined) updates.contactInfo = req.body.contactInfo;
+  if (req.body.password) {
+    updates.passwordHash = await authService.hashPassword(String(req.body.password));
   }
-  const user = await User.findByIdAndUpdate(req.user._id, updates, { new: true }).select('-passwordHash');
+  const user = await User.findByIdAndUpdate(req.user._id, updates, { new: true, runValidators: true }).select('-passwordHash');
   ApiResponse.success(res, { user });
 });

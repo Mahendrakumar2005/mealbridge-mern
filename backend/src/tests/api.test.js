@@ -199,3 +199,49 @@ describe('Admin', () => {
     expect(res.body.data.users.length).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe('Hardening and integration fixes', () => {
+  test('menu query filters by restaurantId', async () => {
+    const owner = await register('menuowner@b.com', 'secret1', 'owner');
+    const r1 = (await request(app).post('/api/restaurants').set('Authorization', `Bearer ${owner.token}`).send({ name: 'R1', address: 'A', cuisine: 'Italian' })).body.data.restaurant;
+    const r2 = (await request(app).post('/api/restaurants').set('Authorization', `Bearer ${owner.token}`).send({ name: 'R2', address: 'B', cuisine: 'Asian' })).body.data.restaurant;
+    await request(app).post('/api/menu').set('Authorization', `Bearer ${owner.token}`).send({ restaurantId: r1._id, name: 'Pasta', category: 'Main', price: 9 });
+    await request(app).post('/api/menu').set('Authorization', `Bearer ${owner.token}`).send({ restaurantId: r2._id, name: 'Noodles', category: 'Main', price: 8 });
+    const res = await request(app).get('/api/menu').query({ restaurantId: r1._id });
+    expect(res.status).toBe(200);
+    expect(res.body.data.items).toHaveLength(1);
+    expect(res.body.data.items[0].name).toBe('Pasta');
+  });
+
+  test('profile update cannot escalate role or status', async () => {
+    const customer = await register('profile@b.com', 'secret1');
+    const res = await request(app).patch('/api/users/me').set('Authorization', `Bearer ${customer.token}`).send({ role: 'admin', status: 'suspended', name: 'Updated' });
+    expect(res.status).toBe(200);
+    expect(res.body.data.user.role).toBe('customer');
+    expect(res.body.data.user.status).toBe('active');
+    expect(res.body.data.user.name).toBe('Updated');
+    expect(res.body.data.user.passwordHash).toBeUndefined();
+  });
+
+  test('owner sees their own pending restaurant', async () => {
+    const owner = await register('pendingowner@b.com', 'secret1', 'owner');
+    const created = await request(app).post('/api/restaurants').set('Authorization', `Bearer ${owner.token}`).send({ name: 'Pending Place', address: 'A', cuisine: 'Italian' });
+    expect(created.status).toBe(201);
+    const ownerList = await request(app).get('/api/restaurants').set('Authorization', `Bearer ${owner.token}`);
+    expect(ownerList.body.data.restaurants.some((r) => r._id === created.body.data.restaurant._id)).toBe(true);
+    const publicList = await request(app).get('/api/restaurants');
+    expect(publicList.body.data.restaurants.some((r) => r._id === created.body.data.restaurant._id)).toBe(false);
+  });
+
+  test('admin can approve and reject restaurants', async () => {
+    const admin = await User.create({ name: 'Admin', email: 'admin2@b.com', passwordHash: await authService.hashPassword('adminpass'), role: 'admin' });
+    const adminToken = (await request(app).post('/api/auth/login').send({ email: 'admin2@b.com', password: 'adminpass' })).body.data.token;
+    const owner = await register('approveowner@b.com', 'secret1', 'owner');
+    const created = (await request(app).post('/api/restaurants').set('Authorization', `Bearer ${owner.token}`).send({ name: 'Approve Me', address: 'A', cuisine: 'Italian' })).body.data.restaurant;
+    const approved = await request(app).patch(`/api/restaurants/${created._id}/approve`).set('Authorization', `Bearer ${adminToken}`);
+    expect(approved.status).toBe(200);
+    expect(approved.body.data.restaurant.approvalStatus).toBe('approved');
+    const rejected = await request(app).patch(`/api/restaurants/${created._id}/reject`).set('Authorization', `Bearer ${adminToken}`);
+    expect(rejected.body.data.restaurant.approvalStatus).toBe('rejected');
+  });
+});

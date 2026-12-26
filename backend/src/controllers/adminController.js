@@ -1,4 +1,4 @@
-const User = require('../models/User');
+﻿const User = require('../models/User');
 const Restaurant = require('../models/Restaurant');
 const Order = require('../models/Order');
 const SurplusListing = require('../models/SurplusListing');
@@ -12,6 +12,7 @@ exports.getUsers = asyncHandler(async (req, res) => {
 });
 
 exports.updateUserStatus = asyncHandler(async (req, res) => {
+  if (String(req.params.id) === String(req.user._id)) return ApiResponse.error(res, 'You cannot change your own status', 400);
   const user = await User.findById(req.params.id);
   if (!user) return ApiResponse.error(res, 'User not found', 404);
   user.status = req.body.status === 'active' ? 'active' : 'suspended';
@@ -27,7 +28,8 @@ exports.getRestaurants = asyncHandler(async (req, res) => {
 exports.moderateListing = asyncHandler(async (req, res) => {
   const listing = await SurplusListing.findById(req.params.id);
   if (!listing) return ApiResponse.error(res, 'Listing not found', 404);
-  listing.status = req.body.status || listing.status;
+  if (!['active', 'paused', 'removed'].includes(req.body.status)) return ApiResponse.error(res, 'Invalid status');
+  listing.status = req.body.status;
   await listing.save();
   ApiResponse.success(res, { listing });
 });

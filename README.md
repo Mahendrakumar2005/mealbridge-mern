@@ -1,4 +1,4 @@
-# MealBridge
+﻿# MealBridge
 
 **Good Food. Fair Prices. Less Waste.**
 
@@ -79,71 +79,71 @@ Base URL: `http://localhost:5000/api`
 
 ### Auth
 
-- `POST /auth/register` — register with name, email, password, role (`customer` or `owner`; admin cannot self-register).
-- `POST /auth/login` — login, returns JWT.
+- `POST /auth/register` â€” register with name, email, password, role (`customer` or `owner`; admin cannot self-register).
+- `POST /auth/login` â€” login, returns JWT.
 
 ### Users
 
-- `GET /users/me` — get current user profile.
-- `PATCH /users/me` — update profile.
+- `GET /users/me` â€” get current user profile.
+- `PATCH /users/me` â€” update profile.
 
 ### Restaurants
 
-- `GET /restaurants` — list restaurants (search, cuisine filter, pagination).
-- `GET /restaurants/:id` — get restaurant details.
-- `POST /restaurants` — create restaurant (owner).
-- `PATCH /restaurants/:id` — update restaurant (owner or admin).
+- `GET /restaurants` â€” list restaurants (search, cuisine filter, pagination).
+- `GET /restaurants/:id` â€” get restaurant details.
+- `POST /restaurants` â€” create restaurant (owner).
+- `PATCH /restaurants/:id` â€” update restaurant (owner or admin).
 
 ### Menu
 
-- `GET /menu?restaurantId=:id` — list menu items for a restaurant.
-- `POST /menu` — create menu item (owner).
-- `PATCH /menu/:id` — update menu item.
-- `DELETE /menu/:id` — delete menu item.
+- `GET /menu?restaurantId=:id` â€” list menu items for a restaurant.
+- `POST /menu` â€” create menu item (owner).
+- `PATCH /menu/:id` â€” update menu item.
+- `DELETE /menu/:id` â€” delete menu item.
 
 ### Orders
 
-- `POST /orders` — create order from items and restaurantId.
-- `GET /orders` — list orders (customer sees own; owner sees orders for their restaurants; admin sees all).
-- `GET /orders/:id` — get order details.
-- `PATCH /orders/:id/status` — update order status (valid transitions only).
-- `PATCH /orders/:id/cancel` — cancel a pending order (customer).
+- `POST /orders` â€” create order from items and restaurantId.
+- `GET /orders` â€” list orders (customer sees own; owner sees orders for their restaurants; admin sees all).
+- `GET /orders/:id` â€” get order details.
+- `PATCH /orders/:id/status` â€” update order status (valid transitions only).
+- `PATCH /orders/:id/cancel` â€” cancel a pending order (customer).
 
 ### Surplus
 
-- `GET /surplus` — list surplus listings (search, restaurant filter).
-- `GET /surplus/:id` — get listing details.
-- `POST /surplus` — create listing (owner).
-- `PATCH /surplus/:id` — update listing.
-- `DELETE /surplus/:id` — remove listing.
-- `PATCH /surplus/:id/toggle` — pause/activate listing.
-- `POST /surplus/reserve` — reserve a listing (customer).
-- `PATCH /surplus/:id/cancel` — cancel a reservation (customer).
-- `PATCH /surplus/:id/collect` — mark a reservation collected (restaurant owner).
+- `GET /surplus` â€” list surplus listings (search, restaurant filter).
+- `GET /surplus/:id` â€” get listing details.
+- `POST /surplus` â€” create listing (owner).
+- `PATCH /surplus/:id` â€” update listing.
+- `DELETE /surplus/:id` â€” remove listing.
+- `PATCH /surplus/:id/toggle` â€” pause/activate listing.
+- `POST /surplus/reserve` â€” reserve a listing (customer).
+- `PATCH /surplus/:id/cancel` â€” cancel a reservation (customer).
+- `PATCH /surplus/:id/collect` â€” mark a reservation collected (restaurant owner).
 
 ### Reservations
 
-- `GET /reservations` — list reservations visible to the current user.
-- `POST /reservations/reserve` — reserve a surplus meal.
-- `PATCH /reservations/:id/cancel` — cancel a reservation.
-- `PATCH /reservations/:id/collect` — collect a reservation.
+- `GET /reservations` â€” list reservations visible to the current user.
+- `POST /reservations/reserve` â€” reserve a surplus meal.
+- `PATCH /reservations/:id/cancel` â€” cancel a reservation.
+- `PATCH /reservations/:id/collect` â€” collect a reservation.
 
 ### Admin
 
-- `GET /admin/users` — list users.
-- `PATCH /admin/users/:id/status` — suspend/activate user.
-- `GET /admin/restaurants` — list restaurants.
-- `PATCH /admin/listings/:id/status` — moderate a listing.
-- `GET /admin/orders` — list all orders.
-- `GET /admin/reservations` — list all surplus reservations.
+- `GET /admin/users` â€” list users.
+- `PATCH /admin/users/:id/status` â€” suspend/activate user.
+- `GET /admin/restaurants` â€” list restaurants.
+- `PATCH /admin/listings/:id/status` â€” moderate a listing.
+- `GET /admin/orders` â€” list all orders.
+- `GET /admin/reservations` â€” list all surplus reservations.
 
 ### Analytics
 
-- `GET /analytics/stats` — platform statistics.
+- `GET /analytics/stats` â€” platform statistics.
 
 ### Health
 
-- `GET /api/health` — health check.
+- `GET /api/health` â€” health check.
 
 ## Setup
 
@@ -182,7 +182,7 @@ npm run dev:backend
 npm run dev:frontend
 ```
 
-The frontend runs on `http://localhost:5173` and proxies `/api` to the backend on `http://localhost:5000`.
+The frontend runs on `http://localhost:5173` and proxies `/api` to the backend on `http://localhost:5000`. If you run the backend on a different local `PORT` (for example `3000`), set `VITE_API_PROXY_TARGET=http://localhost:3000` before `npm run dev:frontend`.
 
 ## Provision the first administrator
 
@@ -237,26 +237,34 @@ npm run build --workspace frontend
 
 ### Frontend (Vercel)
 
-- Configuration file: `frontend/vercel.json` (SPA rewrite).
+- Configuration file: `frontend/vercel.json` (Vite framework, `npm run build`, `dist` output, SPA rewrite).
+- Root directory: `frontend`
+- Build command: `npm run build`
+- Output directory: `dist`
+- Required environment variable: `VITE_API_URL` = your deployed Render backend URL plus `/api` (for example `https://<your-service>.onrender.com/api`).
+- Set `CLIENT_URL` on the Render backend to the exact Vercel frontend origin so CORS allows requests.
 - To deploy:
   1. Push this repository to GitHub.
-  2. Import the `frontend` folder as a Vite project on Vercel.
-  3. Set the environment variable `VITE_API_URL` to your backend production URL, for example `https://mealbridge-api.onrender.com/api`.
-  4. Deploy.
+  2. Import this repository on Vercel with root directory `frontend`.
+  3. Set `VITE_API_URL` and deploy.
 
 ### Backend (Render)
 
 - Configuration file: `render.yaml` (web service).
+- Root directory: `backend`
+- Build command: `npm install`
+- Start command: `npm start`
+- Health check path: `/api/health`
+- Required environment variables (set in the Render dashboard; never commit secrets):
+  - `MONGODB_URI` — MongoDB Atlas connection string for the `mealbridge` database (URL-encode password special characters)
+  - `JWT_SECRET` — strong random secret (Render can generate one)
+  - `CLIENT_URL` — deployed Vercel frontend URL (comma-separated origins supported)
+  - `NODE_ENV` — `production`
 - To deploy:
   1. Push this repository to GitHub.
-  2. Import the root of this repository on Render.
-  3. Set the environment variables:
-     - `MONGODB_URI` to your MongoDB Atlas connection string.
-     - `JWT_SECRET` to a strong secret.
-     - `CLIENT_URL` to your Vercel frontend URL.
-  4. Deploy.
-
-The backend exposes a health endpoint at `/api/health`.
+  2. Import the repository on Render and select the `mealbridge-api` web service (or deploy via `render.yaml`).
+  3. Set the environment variables above in the Render dashboard.
+  4. Deploy and verify `GET /api/health` returns `{"success":true,"data":{"status":"ok"}}`.
 
 ### MongoDB Atlas
 
@@ -298,8 +306,4 @@ No CodeZero activity has been recorded or simulated.
 
 ## Git
 
-The project is isolated from the Tomato Live project and uses an independent Git repository. No remote is configured.
-
----
-
-*This project is isolated from the Tomato Live project and uses independent configuration and databases.*
+The project uses its own Git repository: `https://github.com/Mahendrakumar2005/mealbridge-mern` (branch `master`).

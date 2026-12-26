@@ -1,21 +1,31 @@
-const Restaurant = require('../models/Restaurant');
+﻿const Restaurant = require('../models/Restaurant');
 const ApiResponse = require('../utils/ApiResponse');
 const asyncHandler = require('../utils/asyncHandler');
+
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 exports.getRestaurants = asyncHandler(async (req, res) => {
   const { search, cuisine, page = 1, limit = 10 } = req.query;
   const query = {};
-  if (req.user?.role !== 'admin') query.approvalStatus = 'approved';
-  if (search) query.name = { $regex: search, $options: 'i' };
+  if (req.user?.role === 'owner') {
+    query.$or = [{ approvalStatus: 'approved' }, { owner: req.user._id }];
+  } else if (req.user?.role !== 'admin') {
+    query.approvalStatus = 'approved';
+  }
+  if (search) query.name = { $regex: escapeRegex(search), $options: 'i' };
   if (cuisine) query.cuisine = cuisine;
-  const skip = (page - 1) * limit;
-  const restaurants = await Restaurant.find(query).skip(skip).limit(limit).sort({ createdAt: -1 });
-  ApiResponse.success(res, { restaurants, page, limit });
+  const pageNum = Math.max(1, parseInt(page, 10) || 1);
+  const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
+  const skip = (pageNum - 1) * limitNum;
+  const restaurants = await Restaurant.find(query).skip(skip).limit(limitNum).sort({ createdAt: -1 });
+  ApiResponse.success(res, { restaurants, page: pageNum, limit: limitNum });
 });
 
 exports.getRestaurantById = asyncHandler(async (req, res) => {
   const restaurant = await Restaurant.findById(req.params.id);
-  if (!restaurant || !restaurant.active) return ApiResponse.error(res, 'Restaurant not found', 404);
+  if (!restaurant || !restaurant.active || (restaurant.approvalStatus !== 'approved' && req.user?.role !== 'admin' && String(restaurant.owner) !== String(req.user?._id))) {
+    return ApiResponse.error(res, 'Restaurant not found', 404);
+  }
   ApiResponse.success(res, { restaurant });
 });
 
@@ -26,12 +36,17 @@ exports.createRestaurant = asyncHandler(async (req, res) => {
   ApiResponse.success(res, { restaurant }, 201);
 });
 
+const editableFields = ['name', 'description', 'address', 'cuisine', 'operatingHours', 'images', 'active'];
+
 exports.updateRestaurant = asyncHandler(async (req, res) => {
   const restaurant = await Restaurant.findById(req.params.id);
   if (!restaurant) return ApiResponse.error(res, 'Restaurant not found', 404);
   if (String(restaurant.owner) !== String(req.user._id) && req.user.role !== 'admin') return ApiResponse.error(res, 'Not authorized', 403);
-  const updates = { ...req.body };
-  const updated = await Restaurant.findByIdAndUpdate(req.params.id, updates, { new: true });
+  const updates = {};
+  for (const field of editableFields) {
+    if (req.body[field] !== undefined) updates[field] = req.body[field];
+  }
+  const updated = await Restaurant.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
   ApiResponse.success(res, { restaurant: updated });
 });
 

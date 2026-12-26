@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+﻿import { createContext, useContext, useEffect, useState } from 'react';
 import api from '../api/axios';
 
 const AuthContext = createContext();
@@ -9,24 +9,38 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const storedToken = localStorage.getItem('mealbridge_token');
+    const storedUser = localStorage.getItem('mealbridge_user');
+    if (storedToken && storedUser) {
+      setToken(storedToken);
+      try {
+        setUser(JSON.parse(storedUser));
+      } catch {
+        localStorage.removeItem('mealbridge_user');
+      }
+    }
     setLoading(false);
   }, []);
 
   const login = async (email, password) => {
     const res = await api.post('/auth/login', { email, password });
-    setUser(res.data.data.user);
-    setToken(res.data.data.token);
-    setLoading(false);
-    localStorage.setItem('mealbridge_token', res.data.data.token);
+    const nextUser = res.data.data.user;
+    const nextToken = res.data.data.token;
+    setUser(nextUser);
+    setToken(nextToken);
+    localStorage.setItem('mealbridge_token', nextToken);
+    localStorage.setItem('mealbridge_user', JSON.stringify(nextUser));
     return res.data;
   };
 
   const register = async (data) => {
     const res = await api.post('/auth/register', data);
-    setUser(res.data.data.user);
-    setToken(res.data.data.token);
-    setLoading(false);
-    localStorage.setItem('mealbridge_token', res.data.data.token);
+    const nextUser = res.data.data.user;
+    const nextToken = res.data.data.token;
+    setUser(nextUser);
+    setToken(nextToken);
+    localStorage.setItem('mealbridge_token', nextToken);
+    localStorage.setItem('mealbridge_user', JSON.stringify(nextUser));
     return res.data;
   };
 
@@ -34,6 +48,7 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
     setToken(null);
     localStorage.removeItem('mealbridge_token');
+    localStorage.removeItem('mealbridge_user');
   };
 
   return (

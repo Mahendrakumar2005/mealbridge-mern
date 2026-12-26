@@ -1,13 +1,15 @@
-const SurplusListing = require('../models/SurplusListing');
+﻿const SurplusListing = require('../models/SurplusListing');
 const SurplusReservation = require('../models/SurplusReservation');
 const Restaurant = require('../models/Restaurant');
 const ApiResponse = require('../utils/ApiResponse');
 const asyncHandler = require('../utils/asyncHandler');
 
+const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 exports.getSurplusListings = asyncHandler(async (req, res) => {
   const { search, restaurantId, status = 'active' } = req.query;
   const query = { status };
-  if (search) query.title = { $regex: search, $options: 'i' };
+  if (search) query.title = { $regex: escapeRegex(search), $options: 'i' };
   if (restaurantId) query.restaurant = restaurantId;
   const listings = await SurplusListing.find(query).sort({ createdAt: -1 });
   ApiResponse.success(res, { listings });
@@ -35,18 +37,29 @@ exports.createSurplusListing = asyncHandler(async (req, res) => {
   ApiResponse.success(res, { listing }, 201);
 });
 
+const editableFields = ['title', 'description', 'originalPrice', 'discountedPrice', 'availableQuantity', 'pickupStart', 'pickupEnd', 'allergens', 'status'];
+
 exports.updateSurplusListing = asyncHandler(async (req, res) => {
   const listing = await SurplusListing.findById(req.params.id);
   if (!listing) return ApiResponse.error(res, 'Listing not found', 404);
   if (listing.status === 'removed') return ApiResponse.error(res, 'Cannot update a removed listing');
   const restaurant = await Restaurant.findById(listing.restaurant);
   if (String(restaurant.owner) !== String(req.user._id) && req.user.role !== 'admin') return ApiResponse.error(res, 'Not authorized', 403);
-  const updates = { ...req.body };
-  if (updates.originalPrice && updates.discountedPrice) {
-    if (typeof updates.originalPrice !== 'number' || typeof updates.discountedPrice !== 'number' || updates.discountedPrice >= updates.originalPrice) return ApiResponse.error(res, 'Invalid prices');
-    updates.discountPercentage = Math.round((1 - updates.discountedPrice / updates.originalPrice) * 100);
+  const updates = {};
+  for (const field of editableFields) {
+    if (req.body[field] !== undefined) updates[field] = req.body[field];
   }
-  const updated = await SurplusListing.findByIdAndUpdate(req.params.id, updates, { new: true });
+  const originalPrice = updates.originalPrice ?? listing.originalPrice;
+  const discountedPrice = updates.discountedPrice ?? listing.discountedPrice;
+  if (typeof originalPrice !== 'number' || typeof discountedPrice !== 'number' || originalPrice <= 0 || discountedPrice <= 0 || discountedPrice >= originalPrice) {
+    return ApiResponse.error(res, 'Invalid prices');
+  }
+  updates.discountPercentage = Math.round((1 - discountedPrice / originalPrice) * 100);
+  const pickupStart = updates.pickupStart ?? listing.pickupStart;
+  const pickupEnd = updates.pickupEnd ?? listing.pickupEnd;
+  if (new Date(pickupEnd) <= new Date(pickupStart)) return ApiResponse.error(res, 'pickupEnd must be after pickupStart');
+  if (updates.status !== undefined && !['active', 'paused', 'removed'].includes(updates.status)) return ApiResponse.error(res, 'Invalid status');
+  const updated = await SurplusListing.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
   ApiResponse.success(res, { listing: updated });
 });
 
@@ -65,6 +78,7 @@ exports.toggleSurplusStatus = asyncHandler(async (req, res) => {
   if (!listing) return ApiResponse.error(res, 'Listing not found', 404);
   const restaurant = await Restaurant.findById(listing.restaurant);
   if (String(restaurant.owner) !== String(req.user._id) && req.user.role !== 'admin') return ApiResponse.error(res, 'Not authorized', 403);
+  if (listing.status === 'removed') return ApiResponse.error(res, 'Cannot toggle a removed listing');
   listing.status = listing.status === 'active' ? 'paused' : 'active';
   await listing.save();
   ApiResponse.success(res, { listing });

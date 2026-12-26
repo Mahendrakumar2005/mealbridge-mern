@@ -5,6 +5,7 @@ const asyncHandler = require('../utils/asyncHandler');
 exports.getRestaurants = asyncHandler(async (req, res) => {
   const { search, cuisine, page = 1, limit = 10 } = req.query;
   const query = {};
+  if (req.user?.role !== 'admin') query.approvalStatus = 'approved';
   if (search) query.name = { $regex: search, $options: 'i' };
   if (cuisine) query.cuisine = cuisine;
   const skip = (page - 1) * limit;

@@ -164,6 +164,12 @@ Copy-Item .env.example .env
 
 6. Start MongoDB (or set `MONGODB_URI`).
 
+For MongoDB Atlas, set `MONGODB_URI` to your Atlas connection string, for example:
+
+```
+MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/mealbridge
+```
+
 7. Start the backend:
 
 ```powershell

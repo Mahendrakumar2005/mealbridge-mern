@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import api from '../api/axios';
 
 const AuthContext = createContext();
@@ -8,10 +8,15 @@ export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  useEffect(() => {
+    setLoading(false);
+  }, []);
+
   const login = async (email, password) => {
     const res = await api.post('/auth/login', { email, password });
     setUser(res.data.data.user);
     setToken(res.data.data.token);
+    setLoading(false);
     localStorage.setItem('mealbridge_token', res.data.data.token);
     return res.data;
   };
@@ -20,6 +25,7 @@ export const AuthProvider = ({ children }) => {
     const res = await api.post('/auth/register', data);
     setUser(res.data.data.user);
     setToken(res.data.data.token);
+    setLoading(false);
     localStorage.setItem('mealbridge_token', res.data.data.token);
     return res.data;
   };

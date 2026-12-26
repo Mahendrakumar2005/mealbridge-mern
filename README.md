@@ -29,7 +29,7 @@ Restaurants frequently have unsold food and surplus inventory, leading to unnece
 - Frontend: React 18, Vite, React Router, Axios, Tailwind CSS, React Context.
 - Backend: Node.js, Express, Mongoose, JWT, bcryptjs, Helmet, CORS, express-rate-limit, Zod.
 - Database: MongoDB.
-- Testing: Jest, Supertest, mongodb-memory-server, React Testing Library (not yet used), Vitest (not yet used).
+- Testing: Jest, Supertest, mongodb-memory-server, React Testing Library, Vitest.
 
 ## Architecture
 
@@ -207,6 +207,12 @@ Backend tests (uses an isolated in-memory MongoDB):
 
 ```powershell
 npm test --workspace backend
+```
+
+Frontend tests (Vitest + React Testing Library):
+
+```powershell
+npm test --workspace frontend -- --run
 ```
 
 Frontend production build:

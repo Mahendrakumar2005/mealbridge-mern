@@ -1,0 +1,45 @@
+const MenuItem = require('../models/MenuItem');
+const Restaurant = require('../models/Restaurant');
+const ApiResponse = require('../utils/ApiResponse');
+const asyncHandler = require('../utils/asyncHandler');
+
+exports.getMenuItems = asyncHandler(async (req, res) => {
+  const { restaurantId } = req.params;
+  if (restaurantId) {
+    const restaurant = await Restaurant.findById(restaurantId);
+    if (!restaurant) return ApiResponse.error(res, 'Restaurant not found', 404);
+    const items = await MenuItem.find({ restaurant: restaurantId });
+    return ApiResponse.success(res, { items });
+  }
+  const items = await MenuItem.find();
+  ApiResponse.success(res, { items });
+});
+
+exports.createMenuItem = asyncHandler(async (req, res) => {
+  const { restaurantId, name, description, category, price, availability, image, allergens } = req.body;
+  if (!restaurantId || !name || !category || price === undefined) return ApiResponse.error(res, 'Missing required fields');
+  const restaurant = await Restaurant.findById(restaurantId);
+  if (!restaurant) return ApiResponse.error(res, 'Restaurant not found', 404);
+  if (String(restaurant.owner) !== String(req.user._id) && req.user.role !== 'admin') return ApiResponse.error(res, 'Not authorized', 403);
+  const item = await MenuItem.create({ restaurant: restaurantId, name, description, category, price, availability: availability !== undefined ? availability : true, image, allergens });
+  ApiResponse.success(res, { item }, 201);
+});
+
+exports.updateMenuItem = asyncHandler(async (req, res) => {
+  const item = await MenuItem.findById(req.params.id);
+  if (!item) return ApiResponse.error(res, 'Menu item not found', 404);
+  const restaurant = await Restaurant.findById(item.restaurant);
+  if (String(restaurant.owner) !== String(req.user._id) && req.user.role !== 'admin') return ApiResponse.error(res, 'Not authorized', 403);
+  const updates = { ...req.body };
+  const updated = await MenuItem.findByIdAndUpdate(req.params.id, updates, { new: true });
+  ApiResponse.success(res, { item: updated });
+});
+
+exports.deleteMenuItem = asyncHandler(async (req, res) => {
+  const item = await MenuItem.findById(req.params.id);
+  if (!item) return ApiResponse.error(res, 'Menu item not found', 404);
+  const restaurant = await Restaurant.findById(item.restaurant);
+  if (String(restaurant.owner) !== String(req.user._id) && req.user.role !== 'admin') return ApiResponse.error(res, 'Not authorized', 403);
+  await item.deleteOne();
+  ApiResponse.success(res, { message: 'Menu item deleted' });
+});

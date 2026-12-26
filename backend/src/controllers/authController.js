@@ -6,7 +6,7 @@ const asyncHandler = require('../utils/asyncHandler');
 exports.register = asyncHandler(async (req, res) => {
   const { name, email, password, role } = req.body;
   if (!name || !email || !password) return ApiResponse.error(res, 'Name, email and password are required');
-  if (!['customer', 'owner', 'admin'].includes(role || 'customer')) return ApiResponse.error(res, 'Invalid role');
+  if (!['customer', 'owner'].includes(role || 'customer')) return ApiResponse.error(res, 'Invalid role');
   const existing = await User.findOne({ email });
   if (existing) return ApiResponse.error(res, 'Email already registered', 409);
   const passwordHash = await authService.hashPassword(password);

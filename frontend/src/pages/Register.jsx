@@ -42,7 +42,6 @@ const Register = () => {
           <select value={role} onChange={(e) => setRole(e.target.value)} className="mt-1 border rounded px-3 py-2 w-full">
             <option value="customer">Customer</option>
             <option value="owner">Restaurant Owner</option>
-            <option value="admin">Administrator</option>
           </select>
         </div>
         {error && <p className="text-red-600">{error}</p>}

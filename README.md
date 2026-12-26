@@ -19,13 +19,17 @@ Restaurants frequently have unsold food and surplus inventory, leading to unnece
 - Surplus food marketplace with discounts, quantities, pickup windows, allergen info, reservations, cancellation, and collection.
 - Admin dashboard for users, restaurants, orders, listings, and analytics.
 - Food-rescue analytics that distinguish listed, reserved, and collected meals.
+- Authentication rate limiting.
+- Request validation with Zod.
+- Safe method to provision the first administrator.
+- Isolated automated integration tests using `mongodb-memory-server`.
 
 ## Tech Stack
 
 - Frontend: React 18, Vite, React Router, Axios, Tailwind CSS, React Context.
-- Backend: Node.js, Express, Mongoose, JWT, bcryptjs, Helmet, CORS, Zod (optional).
+- Backend: Node.js, Express, Mongoose, JWT, bcryptjs, Helmet, CORS, express-rate-limit, Zod.
 - Database: MongoDB.
-- Testing: Jest, Supertest, React Testing Library, Vitest.
+- Testing: Jest, Supertest, mongodb-memory-server, React Testing Library (not yet used), Vitest (not yet used).
 
 ## Architecture
 
@@ -40,9 +44,10 @@ backend/
     models/      # Mongoose models
     controllers/ # request handlers
     routes/      # API route definitions
-    middleware/  # auth, role, error handling
-    services/    # business logic (e.g., password hashing, token generation)
-    utils/       # helpers (asyncHandler, ApiResponse)
+    middleware/  # auth, role, rate limit, error handling
+    services/    # business logic (password hashing, token generation)
+    validators/  # Zod schemas
+    utils/       # asyncHandler, ApiResponse
     tests/       # backend tests
 ```
 
@@ -51,9 +56,9 @@ Frontend folder structure:
 ```
 frontend/
   src/
-    api/         # axios instance
+    api/         # axios instance with auth token interceptor
     context/    # auth and cart contexts
-    components/ # reusable UI components
+    components/ # Navbar, Footer
     pages/      # route pages
 ```
 
@@ -74,7 +79,7 @@ Base URL: `http://localhost:5000/api`
 
 ### Auth
 
-- `POST /auth/register` — register with name, email, password, role.
+- `POST /auth/register` — register with name, email, password, role (`customer` or `owner`; admin cannot self-register).
 - `POST /auth/login` — login, returns JWT.
 
 ### Users
@@ -99,9 +104,10 @@ Base URL: `http://localhost:5000/api`
 ### Orders
 
 - `POST /orders` — create order from items and restaurantId.
-- `GET /orders` — list orders (customer sees own; admin sees all).
+- `GET /orders` — list orders (customer sees own; owner sees orders for their restaurants; admin sees all).
 - `GET /orders/:id` — get order details.
 - `PATCH /orders/:id/status` — update order status (valid transitions only).
+- `PATCH /orders/:id/cancel` — cancel a pending order (customer).
 
 ### Surplus
 
@@ -117,6 +123,7 @@ Base URL: `http://localhost:5000/api`
 
 ### Reservations
 
+- `GET /reservations` — list reservations visible to the current user.
 - `POST /reservations/reserve` — reserve a surplus meal.
 - `PATCH /reservations/:id/cancel` — cancel a reservation.
 - `PATCH /reservations/:id/collect` — collect a reservation.
@@ -151,8 +158,8 @@ npm install
 
 5. Create a `.env` file in the root (copy from `.env.example`):
 
-```
-cp .env.example .env
+```powershell
+Copy-Item .env.example .env
 ```
 
 6. Start MongoDB (or set `MONGODB_URI`).
@@ -171,18 +178,35 @@ npm run dev:frontend
 
 The frontend runs on `http://localhost:5173` and proxies `/api` to the backend on `http://localhost:5000`.
 
+## Provision the first administrator
+
+Set the following environment variables (e.g., in `.env`):
+
+```
+ADMIN_EMAIL=admin@mealbridge.local
+ADMIN_PASSWORD=change-me
+```
+
+Then run:
+
+```powershell
+npm run provision:admin --workspace backend
+```
+
+The script creates an admin user only if one does not already exist.
+
 ## Running Tests
 
-Backend tests:
+Backend tests (uses an isolated in-memory MongoDB):
 
 ```powershell
 npm test --workspace backend
 ```
 
-Frontend tests:
+Frontend production build:
 
 ```powershell
-npm test --workspace frontend
+npm run build --workspace frontend
 ```
 
 ## Security Decisions
@@ -190,17 +214,27 @@ npm test --workspace frontend
 - Passwords are hashed with bcryptjs.
 - JWT authentication is used for protected routes.
 - Role-based authorization middleware protects admin and owner routes.
-- Ownership checks prevent users from modifying other restaurants, menu items, or orders.
+- Ownership checks prevent users from modifying other restaurants, menu items, orders, or surplus listings.
 - Server-side price calculation prevents client-side price tampering.
+- Zod validates request bodies for auth, order, and surplus creation/reservation.
+- Authentication endpoints are rate limited (5 requests per 15 minutes per IP) outside of tests.
 - Helmet, CORS restrictions, JSON body size limit, and centralized error handling are used.
 - `.env` and secret files are ignored by Git.
 
+## Deployment Readiness
+
+- Frontend Vercel configuration: `frontend/vercel.json` (SPA rewrite).
+- Backend Render configuration: `render.yaml` (web service).
+- To deploy the frontend on Vercel, import the `frontend` folder as a Vite project.
+- To deploy the backend on Render, use the root `render.yaml`.
+
 ## Known Limitations
 
-- This is a functional prototype; some advanced features (reviews, ratings, email notifications, Socket.IO) are not implemented.
-- The exact set of status transitions is simplified for regular orders.
-- Surplus listing validation is basic; production-grade validation and transactions may be added.
-- Tests require a MongoDB instance (local or test database).
+- Only one backend test suite exists (health + API integration tests).
+- Full UI coverage for owner/admin dashboards is limited.
+- Surplus reservation concurrency protection is basic (atomic update, but no transaction test).
+- No Socket.IO, Cloudinary, email notifications, reviews, ratings, or coupon management.
+- Manual input validation is used for some endpoints in addition to Zod.
 
 ## Future Scope
 
@@ -211,16 +245,22 @@ npm test --workspace frontend
 - Coupon management.
 - Full transactional inventory management for surplus reservations.
 
-## Demo Account Setup
-
-No default users are seeded. Register accounts using the roles:
-- Customer: role `customer`
-- Restaurant Owner: role `owner`
-- Administrator: role `admin` (only if you explicitly create one; do not allow self-assignment in production).
-
 ## CodeZero
 
-CodeZero activity status: not yet investigated. See project documentation for details.
+CodeZero activity status: **not investigated**.
+
+Official VS Code setup required for genuine assessment activity:
+
+1. Install the VS Code extension with identifier `frigga.code0`.
+2. Sign in only through the official Frigga sign-in flow.
+3. Open the MealBridge repository folder in VS Code.
+4. Use the supported CodeZero features for repository-aware exploration, review, and history.
+
+No CodeZero activity has been recorded or simulated.
+
+## Git
+
+The project is isolated from the Tomato Live project and uses an independent Git repository. No remote is configured.
 
 ---
 

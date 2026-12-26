@@ -11,6 +11,8 @@ import Checkout from './pages/Checkout';
 import Orders from './pages/Orders';
 import Surplus from './pages/Surplus';
 import Dashboard from './pages/Dashboard';
+import OwnerDashboard from './pages/OwnerDashboard';
+import AdminDashboard from './pages/AdminDashboard';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 
@@ -45,6 +47,8 @@ function App() {
               <Route path="/orders" element={<ProtectedRoute><Orders /></ProtectedRoute>} />
               <Route path="/surplus" element={<Surplus />} />
               <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+              <Route path="/owner" element={<RoleRoute roles={['owner', 'admin']}><OwnerDashboard /></RoleRoute>} />
+              <Route path="/admin" element={<RoleRoute roles={['admin']}><AdminDashboard /></RoleRoute>} />
               <Route path="*" element={<Navigate to="/" />} />
             </Routes>
           </main>

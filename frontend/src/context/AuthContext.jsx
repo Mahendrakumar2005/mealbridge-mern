@@ -5,26 +5,33 @@ const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
+  const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const login = async (email, password) => {
     const res = await api.post('/auth/login', { email, password });
     setUser(res.data.data.user);
+    setToken(res.data.data.token);
+    localStorage.setItem('mealbridge_token', res.data.data.token);
     return res.data;
   };
 
   const register = async (data) => {
     const res = await api.post('/auth/register', data);
     setUser(res.data.data.user);
+    setToken(res.data.data.token);
+    localStorage.setItem('mealbridge_token', res.data.data.token);
     return res.data;
   };
 
   const logout = async () => {
     setUser(null);
+    setToken(null);
+    localStorage.removeItem('mealbridge_token');
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, token, loading, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

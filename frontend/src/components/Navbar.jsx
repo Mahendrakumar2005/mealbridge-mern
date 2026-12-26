@@ -15,6 +15,8 @@ const Navbar = () => {
           {user ? (
             <>
               <Link to="/dashboard" className="text-gray-700 hover:text-green-700">Dashboard</Link>
+              {user.role === 'owner' && <Link to="/owner" className="text-gray-700 hover:text-green-700">Owner</Link>}
+              {user.role === 'admin' && <Link to="/admin" className="text-gray-700 hover:text-green-700">Admin</Link>}
               <button
                 onClick={() => {
                   logout();

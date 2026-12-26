@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: mealbridge-api
+    runtime: node
+    plan: free
+    rootDir: ./backend
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLIENT_URL
+        value: https://mealbridge-frontend.vercel.app
+      - key: NODE_ENV
+        value: production

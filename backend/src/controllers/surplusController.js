@@ -26,7 +26,7 @@ exports.createSurplusListing = asyncHandler(async (req, res) => {
   if (discountedPrice <= 0 || discountedPrice >= originalPrice) return ApiResponse.error(res, 'Discounted price must be less than original');
   const discountPercentage = Math.round((1 - discountedPrice / originalPrice) * 100);
   if (discountPercentage <= 0 || discountPercentage >= 100) return ApiResponse.error(res, 'Invalid discount percentage');
-  if (availableQuantity < 0) return ApiResponse.error(res, 'Invalid quantity');
+  if (!Number.isInteger(availableQuantity) || availableQuantity < 0) return ApiResponse.error(res, 'Invalid quantity');
   if (new Date(pickupEnd) <= new Date(pickupStart)) return ApiResponse.error(res, 'pickupEnd must be after pickupStart');
   const restaurant = await Restaurant.findById(restaurantId);
   if (!restaurant) return ApiResponse.error(res, 'Restaurant not found', 404);
@@ -38,6 +38,7 @@ exports.createSurplusListing = asyncHandler(async (req, res) => {
 exports.updateSurplusListing = asyncHandler(async (req, res) => {
   const listing = await SurplusListing.findById(req.params.id);
   if (!listing) return ApiResponse.error(res, 'Listing not found', 404);
+  if (listing.status === 'removed') return ApiResponse.error(res, 'Cannot update a removed listing');
   const restaurant = await Restaurant.findById(listing.restaurant);
   if (String(restaurant.owner) !== String(req.user._id) && req.user.role !== 'admin') return ApiResponse.error(res, 'Not authorized', 403);
   const updates = { ...req.body };
@@ -77,21 +78,26 @@ exports.reserveSurplus = asyncHandler(async (req, res) => {
   const available = listing.availableQuantity - listing.reservedQuantity - listing.collectedQuantity;
   if (available < quantity) return ApiResponse.error(res, 'Insufficient quantity');
   const updated = await SurplusListing.findOneAndUpdate(
-    { _id: listingId, status: 'active', pickupEnd: { $gt: new Date() }, $expr: { $gte: [{ $subtract: ['$availableQuantity', '$reservedQuantity', '$collectedQuantity'] }, quantity] } },
+    { _id: listingId, status: 'active', pickupEnd: { $gt: new Date() }, $expr: { $gte: [{ $subtract: ['$availableQuantity', { $add: ['$reservedQuantity', '$collectedQuantity'] }] }, quantity] } },
     { $inc: { reservedQuantity: quantity } },
     { new: true }
   );
   if (!updated) return ApiResponse.error(res, 'Insufficient quantity');
-  const reservation = await SurplusReservation.create({
-    customer: req.user._id,
-    restaurant: listing.restaurant,
-    listing: listing._id,
-    quantity,
-    price: updated.discountedPrice,
-    status: 'confirmed',
-    pickupInfo: `Pickup between ${updated.pickupStart.toISOString()} and ${updated.pickupEnd.toISOString()}`,
-  });
-  ApiResponse.success(res, { reservation }, 201);
+  try {
+    const reservation = await SurplusReservation.create({
+      customer: req.user._id,
+      restaurant: listing.restaurant,
+      listing: listing._id,
+      quantity,
+      price: updated.discountedPrice,
+      status: 'confirmed',
+      pickupInfo: `Pickup between ${updated.pickupStart.toISOString()} and ${updated.pickupEnd.toISOString()}`,
+    });
+    ApiResponse.success(res, { reservation }, 201);
+  } catch (err) {
+    await SurplusListing.updateOne({ _id: listing._id }, { $inc: { reservedQuantity: -quantity } });
+    throw err;
+  }
 });
 
 exports.cancelReservation = asyncHandler(async (req, res) => {
@@ -111,12 +117,23 @@ exports.collectReservation = asyncHandler(async (req, res) => {
   if (reservation.status !== 'confirmed') return ApiResponse.error(res, 'Only confirmed reservations can be collected');
   const listing = await SurplusListing.findById(reservation.listing);
   if (!listing) return ApiResponse.error(res, 'Listing not found', 404);
-  if (String(listing.restaurant) !== String(reservation.restaurant) && req.user.role !== 'admin') return ApiResponse.error(res, 'Not authorized', 403);
-  // ownership check: restaurant owner of listing
   const restaurant = await Restaurant.findById(listing.restaurant);
   if (String(restaurant.owner) !== String(req.user._id) && req.user.role !== 'admin') return ApiResponse.error(res, 'Not authorized', 403);
   reservation.status = 'collected';
   await reservation.save();
   await SurplusListing.updateOne({ _id: listing._id }, { $inc: { collectedQuantity: reservation.quantity, reservedQuantity: -reservation.quantity } });
   ApiResponse.success(res, { reservation });
+});
+
+exports.getReservations = asyncHandler(async (req, res) => {
+  let query = {};
+  if (req.user.role === 'customer') {
+    query.customer = req.user._id;
+  } else if (req.user.role === 'owner') {
+    const restaurants = await Restaurant.find({ owner: req.user._id });
+    const restaurantIds = restaurants.map((r) => r._id);
+    query.restaurant = { $in: restaurantIds };
+  }
+  const reservations = await SurplusReservation.find(query).sort({ createdAt: -1 });
+  ApiResponse.success(res, { reservations });
 });

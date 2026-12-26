@@ -1,0 +1,201 @@
+const request = require('supertest');
+const { setup, teardown, reset } = require('./testDb');
+const app = require('../app');
+const User = require('../models/User');
+const Restaurant = require('../models/Restaurant');
+const MenuItem = require('../models/MenuItem');
+const Order = require('../models/Order');
+const SurplusListing = require('../models/SurplusListing');
+const SurplusReservation = require('../models/SurplusReservation');
+const authService = require('../services/authService');
+
+beforeAll(async () => {
+  await setup();
+});
+
+afterAll(async () => {
+  await teardown();
+});
+
+beforeEach(async () => {
+  await reset();
+});
+
+const register = async (email, password, role = 'customer') => {
+  const res = await request(app).post('/api/auth/register').send({ name: 'Test User', email, password, role });
+  return { status: res.status, body: res.body, token: res.body.data?.token };
+};
+
+describe('Authentication', () => {
+  test('registers a customer', async () => {
+    const res = await request(app).post('/api/auth/register').send({ name: 'A', email: 'a@b.com', password: 'secret1', role: 'customer' });
+    expect(res.status).toBe(201);
+    expect(res.body.data.user.role).toBe('customer');
+    expect(res.body.data.token).toBeDefined();
+  });
+
+  test('duplicate registration fails', async () => {
+    await request(app).post('/api/auth/register').send({ name: 'A', email: 'dup@b.com', password: 'secret1' });
+    const res = await request(app).post('/api/auth/register').send({ name: 'A', email: 'dup@b.com', password: 'secret1' });
+    expect(res.status).toBe(409);
+  });
+
+  test('invalid login fails', async () => {
+    const res = await request(app).post('/api/auth/login').send({ email: 'x@y.com', password: 'wrong' });
+    expect(res.status).toBe(401);
+  });
+
+  test('admin role cannot self-register', async () => {
+    const res = await request(app).post('/api/auth/register').send({ name: 'A', email: 'admin@b.com', password: 'secret1', role: 'admin' });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('Authorization', () => {
+  test('customer cannot access admin endpoint', async () => {
+    const reg = await register('c@b.com', 'secret1');
+    const res = await request(app).get('/api/admin/users').set('Authorization', `Bearer ${reg.token}`);
+    expect(res.status).toBe(403);
+  });
+
+  test('owner cannot create menu item for another restaurant', async () => {
+    const owner1 = await register('o1@b.com', 'secret1', 'owner');
+    const res1 = await request(app).post('/api/restaurants').set('Authorization', `Bearer ${owner1.token}`).send({ name: 'R1', address: 'A', cuisine: 'Italian' });
+    expect(res1.status).toBe(201);
+    const restaurant1 = res1.body.data.restaurant;
+    const owner2 = await register('o2@b.com', 'secret1', 'owner');
+    const res2 = await request(app).post('/api/restaurants').set('Authorization', `Bearer ${owner2.token}`).send({ name: 'R2', address: 'B', cuisine: 'Chinese' });
+    const restaurant2 = res2.body.data.restaurant;
+    const res = await request(app).post('/api/menu').set('Authorization', `Bearer ${owner1.token}`).send({ restaurantId: restaurant2._id, name: 'X', category: 'Dessert', price: 5 });
+    expect(res.status).toBe(403);
+  });
+});
+
+describe('Menu CRUD', () => {
+  test('owner can create, update, delete menu item', async () => {
+    const owner = await register('o@b.com', 'secret1', 'owner');
+    const res = await request(app).post('/api/restaurants').set('Authorization', `Bearer ${owner.token}`).send({ name: 'R', address: 'A', cuisine: 'Italian' });
+    const restaurant = res.body.data.restaurant;
+    let res2 = await request(app).post('/api/menu').set('Authorization', `Bearer ${owner.token}`).send({ restaurantId: restaurant._id, name: 'Pizza', category: 'Main', price: 10 });
+    expect(res2.status).toBe(201);
+    const itemId = res2.body.data.item._id;
+    res2 = await request(app).patch(`/api/menu/${itemId}`).set('Authorization', `Bearer ${owner.token}`).send({ price: 12 });
+    expect(res2.status).toBe(200);
+    expect(res2.body.data.item.price).toBe(12);
+    res2 = await request(app).delete(`/api/menu/${itemId}`).set('Authorization', `Bearer ${owner.token}`);
+    expect(res2.status).toBe(200);
+  });
+});
+
+describe('Orders', () => {
+  test('customer can place order and owner can process status transitions', async () => {
+    const owner = await register('owner@b.com', 'secret1', 'owner');
+    const res = await request(app).post('/api/restaurants').set('Authorization', `Bearer ${owner.token}`).send({ name: 'R', address: 'A', cuisine: 'Italian' });
+    const restaurant = res.body.data.restaurant;
+    const itemRes = await request(app).post('/api/menu').set('Authorization', `Bearer ${owner.token}`).send({ restaurantId: restaurant._id, name: 'Pizza', category: 'Main', price: 10 });
+    const menuItem = itemRes.body.data.item;
+    const customer = await register('cust@b.com', 'secret1');
+    const orderRes = await request(app).post('/api/orders').set('Authorization', `Bearer ${customer.token}`).send({ restaurantId: restaurant._id, items: [{ menuItemId: menuItem._id, quantity: 2 }] });
+    expect(orderRes.status).toBe(201);
+    const order = orderRes.body.data.order;
+    expect(order.total).toBe(20);
+    let res2 = await request(app).patch(`/api/orders/${order._id}/status`).set('Authorization', `Bearer ${owner.token}`).send({ status: 'accepted' });
+    expect(res2.status).toBe(200);
+    expect(res2.body.data.order.status).toBe('accepted');
+    res2 = await request(app).patch(`/api/orders/${order._id}/status`).set('Authorization', `Bearer ${owner.token}`).send({ status: 'ready' });
+    expect(res2.status).toBe(400);
+    const cancelRes = await request(app).patch(`/api/orders/${order._id}/cancel`).set('Authorization', `Bearer ${customer.token}`).send({});
+    expect(cancelRes.status).toBe(400);
+    res2 = await request(app).patch(`/api/orders/${order._id}/status`).set('Authorization', `Bearer ${owner.token}`).send({ status: 'preparing' });
+    expect(res2.status).toBe(200);
+    res2 = await request(app).patch(`/api/orders/${order._id}/status`).set('Authorization', `Bearer ${owner.token}`).send({ status: 'ready' });
+    expect(res2.status).toBe(200);
+    res2 = await request(app).patch(`/api/orders/${order._id}/status`).set('Authorization', `Bearer ${owner.token}`).send({ status: 'completed' });
+    expect(res2.status).toBe(200);
+    expect(res2.body.data.order.status).toBe('completed');
+  });
+});
+
+describe('Surplus', () => {
+  test('listing creation, reservation, cancellation, collection', async () => {
+    const owner = await register('owner2@b.com', 'secret1', 'owner');
+    const res = await request(app).post('/api/restaurants').set('Authorization', `Bearer ${owner.token}`).send({ name: 'R', address: 'A', cuisine: 'Italian' });
+    const restaurant = res.body.data.restaurant;
+    const now = Date.now();
+    const pickupStart = new Date(now + 3600000).toISOString();
+    const pickupEnd = new Date(now + 7200000).toISOString();
+    const listingRes = await request(app).post('/api/surplus').set('Authorization', `Bearer ${owner.token}`).send({ restaurantId: restaurant._id, title: 'Surplus Pizza', description: 'Discounted', originalPrice: 10, discountedPrice: 5, availableQuantity: 5, pickupStart, pickupEnd });
+    expect(listingRes.status).toBe(201);
+    const listing = listingRes.body.data.listing;
+    expect(listing.discountPercentage).toBe(50);
+    const badRes = await request(app).post('/api/surplus').set('Authorization', `Bearer ${owner.token}`).send({ restaurantId: restaurant._id, title: 'X', originalPrice: 5, discountedPrice: 10, availableQuantity: 1, pickupStart, pickupEnd });
+    expect(badRes.status).toBe(400);
+    const customer = await register('cust2@b.com', 'secret1');
+    const reserveRes = await request(app).post('/api/surplus/reserve').set('Authorization', `Bearer ${customer.token}`).send({ listingId: listing._id, quantity: 2 });
+    expect(reserveRes.status).toBe(201);
+    const reservation = reserveRes.body.data.reservation;
+    const overRes = await request(app).post('/api/surplus/reserve').set('Authorization', `Bearer ${customer.token}`).send({ listingId: listing._id, quantity: 4 });
+    expect(overRes.status).toBe(400);
+    const cancelRes = await request(app).patch(`/api/reservations/${reservation._id}/cancel`).set('Authorization', `Bearer ${customer.token}`).send({});
+    expect(cancelRes.status).toBe(200);
+    const updatedListing = await SurplusListing.findById(listing._id);
+    expect(updatedListing.reservedQuantity).toBe(0);
+    const reserve2 = await request(app).post('/api/surplus/reserve').set('Authorization', `Bearer ${customer.token}`).send({ listingId: listing._id, quantity: 2 });
+    const reservation2 = reserve2.body.data.reservation;
+    const collectRes = await request(app).patch(`/api/reservations/${reservation2._id}/collect`).set('Authorization', `Bearer ${owner.token}`).send({});
+    expect(collectRes.status).toBe(200);
+    const finalListing = await SurplusListing.findById(listing._id);
+    expect(finalListing.collectedQuantity).toBe(2);
+    expect(finalListing.reservedQuantity).toBe(0);
+  });
+});
+
+describe('Visibility', () => {
+  test('owner can see orders for their restaurants', async () => {
+    const owner = await register('owner3@b.com', 'secret1', 'owner');
+    const res = await request(app).post('/api/restaurants').set('Authorization', `Bearer ${owner.token}`).send({ name: 'R', address: 'A', cuisine: 'Italian' });
+    const restaurant = res.body.data.restaurant;
+    const itemRes = await request(app).post('/api/menu').set('Authorization', `Bearer ${owner.token}`).send({ restaurantId: restaurant._id, name: 'Pizza', category: 'Main', price: 10 });
+    const menuItem = itemRes.body.data.item;
+    const customer = await register('cust3@b.com', 'secret1');
+    const orderRes = await request(app).post('/api/orders').set('Authorization', `Bearer ${customer.token}`).send({ restaurantId: restaurant._id, items: [{ menuItemId: menuItem._id, quantity: 1 }] });
+    expect(orderRes.status).toBe(201);
+    const orderId = orderRes.body.data.order._id;
+    const ordersRes = await request(app).get('/api/orders').set('Authorization', `Bearer ${owner.token}`);
+    expect(ordersRes.status).toBe(200);
+    expect(ordersRes.body.data.orders.some((o) => o._id === orderId)).toBe(true);
+  });
+
+  test('customer and owner can see reservations for their accessible set', async () => {
+    const owner = await register('owner4@b.com', 'secret1', 'owner');
+    const res = await request(app).post('/api/restaurants').set('Authorization', `Bearer ${owner.token}`).send({ name: 'R', address: 'A', cuisine: 'Italian' });
+    const restaurant = res.body.data.restaurant;
+    const now = Date.now();
+    const pickupStart = new Date(now + 3600000).toISOString();
+    const pickupEnd = new Date(now + 7200000).toISOString();
+    const listingRes = await request(app).post('/api/surplus').set('Authorization', `Bearer ${owner.token}`).send({ restaurantId: restaurant._id, title: 'S', originalPrice: 10, discountedPrice: 5, availableQuantity: 5, pickupStart, pickupEnd });
+    const listing = listingRes.body.data.listing;
+    const customer = await register('cust4@b.com', 'secret1');
+    const reserveRes = await request(app).post('/api/surplus/reserve').set('Authorization', `Bearer ${customer.token}`).send({ listingId: listing._id, quantity: 1 });
+    expect(reserveRes.status).toBe(201);
+    const customerRes = await request(app).get('/api/reservations').set('Authorization', `Bearer ${customer.token}`);
+    expect(customerRes.status).toBe(200);
+    expect(customerRes.body.data.reservations.length).toBe(1);
+    const ownerRes = await request(app).get('/api/reservations').set('Authorization', `Bearer ${owner.token}`);
+    expect(ownerRes.status).toBe(200);
+    expect(ownerRes.body.data.reservations.length).toBe(1);
+  });
+});
+
+describe('Admin', () => {
+  test('admin can list users', async () => {
+    const admin = await User.create({ name: 'Admin', email: 'admin@b.com', passwordHash: await authService.hashPassword('adminpass'), role: 'admin' });
+    const loginRes = await request(app).post('/api/auth/login').send({ email: 'admin@b.com', password: 'adminpass' });
+    expect(loginRes.status).toBe(200);
+    const adminToken = loginRes.body.data.token;
+    const reg = await register('c@b.com', 'secret1');
+    const res = await request(app).get('/api/admin/users').set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.users.length).toBeGreaterThanOrEqual(1);
+  });
+});

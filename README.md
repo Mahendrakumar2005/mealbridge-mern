@@ -281,7 +281,7 @@ In addition to the authentication, authorization, validation, and error-handling
 **Local automated verification (final working tree, 2026-12-27):**
 
 - `npm test --workspace backend` — 2 Jest suites, **21/21 tests passed**.
-- `npm test --workspace frontend` — 2 Vitest files, **2/2 tests passed**.
+- `npm test --workspace frontend` — 4 Vitest files, **4/4 tests passed**.
 - `npm run build --workspace frontend` — Vite production build passed (110 modules).
 - `node --check` over all `backend/src/**/*.js` — **41 files passed**.
 - `git diff --check` — passed.
@@ -387,7 +387,8 @@ MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/mealbridge
 ## Known Limitations
 
 - Backend tests currently comprise two Jest suites, with most endpoint coverage in the API integration suite.
-- Frontend automated coverage is limited to two smoke tests; checkout, role dashboards, and full browser workflows are not covered by Vitest tests.
+- Frontend automated coverage is limited to four focused tests (home hero, navigation, auth login persistence, cart add/update/remove); checkout, role dashboards, and full browser workflows are not covered by Vitest tests.
+- ESLint is not configured; code-quality checks are syntax checks and the Jest/Vitest suites.
 - Surplus reservation creation atomically reserves available quantity and compensates if reservation-record creation fails, but reservation creation, cancellation, and collection are not all wrapped in a database transaction. Concurrent cancellation/collection and partial database failures are not covered by tests.
 - Vitest and the frontend build currently emit Vite's CJS Node API deprecation warning; the checks complete successfully.
 - No Socket.IO, Cloudinary, email notifications, reviews, ratings, or coupon management.

@@ -233,6 +233,18 @@ npm run build --workspace frontend
 - Helmet, CORS restrictions, JSON body size limit, and centralized error handling are used.
 - `.env` and secret files are ignored by Git.
 
+## Live Deployment (Verified)
+
+- GitHub: `https://github.com/Mahendrakumar2005/mealbridge-mern` (branch `master`)
+- Frontend (Vercel): `https://mealbridge-frontend.vercel.app`
+- Backend (Render): `https://mealbridge-mern.onrender.com`
+- Health endpoint: `GET https://mealbridge-mern.onrender.com/api/health` returns `{"success":true,"data":{"status":"ok"}}`
+- CORS: Render `CLIENT_URL` is set to the exact Vercel origin; `Access-Control-Allow-Origin: https://mealbridge-frontend.vercel.app` is returned.
+- Frontend `VITE_API_URL`: `https://mealbridge-mern.onrender.com/api` (embedded in the deployed production bundle).
+- Automated test results: 17/17 backend Jest tests, 2/2 frontend Vitest tests, frontend production build passed.
+- Live backend QA: 20/20 checks passed (auth, RBAC, restaurants, menu filtering, server-calculated orders, status transitions, surplus listings, reservations, profile).
+- Live browser QA on the Vercel frontend: registration, login, auth persistence, restaurant/menu browsing, cart and checkout, order creation and cancellation, surplus reservation and cancellation, role-based route protection, owner dashboard, and admin dashboard (with listing moderation) passed with zero console errors on clean loads.
+
 ## Deployment Readiness
 
 ### Frontend (Vercel)
@@ -277,7 +289,7 @@ MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/mealbridge
 ## Known Limitations
 
 - Only one backend test suite exists (health + API integration tests).
-- Full UI coverage for owner/admin dashboards is limited.
+- Automated UI test coverage for owner/admin dashboards is limited (verified manually in the live browser).
 - Surplus reservation concurrency protection is basic (atomic update, but no transaction test).
 - No Socket.IO, Cloudinary, email notifications, reviews, ratings, or coupon management.
 - Manual input validation is used for some endpoints in addition to Zod.

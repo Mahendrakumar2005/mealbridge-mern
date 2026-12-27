@@ -118,8 +118,6 @@ Base URL: `http://localhost:5000/api`
 - `DELETE /surplus/:id` â€” remove listing.
 - `PATCH /surplus/:id/toggle` â€” pause/activate listing.
 - `POST /surplus/reserve` â€” reserve a listing (customer).
-- `PATCH /surplus/:id/cancel` â€” cancel a reservation (customer).
-- `PATCH /surplus/:id/collect` â€” mark a reservation collected (restaurant owner).
 
 ### Reservations
 

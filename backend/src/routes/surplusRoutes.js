@@ -12,7 +12,5 @@ router.patch('/:id', auth, surplusController.updateSurplusListing);
 router.delete('/:id', auth, surplusController.deleteSurplusListing);
 router.patch('/:id/toggle', auth, surplusController.toggleSurplusStatus);
 router.post('/reserve', auth, validate(surplusReserveSchema), surplusController.reserveSurplus);
-router.patch('/:id/cancel', auth, surplusController.cancelReservation);
-router.patch('/:id/collect', auth, surplusController.collectReservation);
 
 module.exports = router;

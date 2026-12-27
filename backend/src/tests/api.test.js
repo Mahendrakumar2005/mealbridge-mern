@@ -52,6 +52,24 @@ describe('Authentication', () => {
 });
 
 describe('Authorization', () => {
+  test('analytics endpoint requires administrator access', async () => {
+    const anonymous = await request(app).get('/api/analytics/stats');
+    expect(anonymous.status).toBe(401);
+
+    const customer = await register('analytics-customer@b.com', 'secret1');
+    const customerRes = await request(app).get('/api/analytics/stats').set('Authorization', `Bearer ${customer.token}`);
+    expect(customerRes.status).toBe(403);
+
+    const owner = await register('analytics-owner@b.com', 'secret1', 'owner');
+    const ownerRes = await request(app).get('/api/analytics/stats').set('Authorization', `Bearer ${owner.token}`);
+    expect(ownerRes.status).toBe(403);
+
+    const admin = await User.create({ name: 'Analytics Admin', email: 'analytics-admin@b.com', passwordHash: await authService.hashPassword('adminpass'), role: 'admin' });
+    const login = await request(app).post('/api/auth/login').send({ email: 'analytics-admin@b.com', password: 'adminpass' });
+    const adminRes = await request(app).get('/api/analytics/stats').set('Authorization', `Bearer ${login.body.data.token}`);
+    expect(adminRes.status).toBe(200);
+  });
+
   test('customer cannot access admin endpoint', async () => {
     const reg = await register('c@b.com', 'secret1');
     const res = await request(app).get('/api/admin/users').set('Authorization', `Bearer ${reg.token}`);
@@ -147,6 +165,11 @@ describe('Surplus', () => {
     const finalListing = await SurplusListing.findById(listing._id);
     expect(finalListing.collectedQuantity).toBe(2);
     expect(finalListing.reservedQuantity).toBe(0);
+
+    const aliasCancel = await request(app).patch(`/api/surplus/${reservation._id}/cancel`).set('Authorization', `Bearer ${customer.token}`).send({});
+    expect(aliasCancel.status).toBe(404);
+    const aliasCollect = await request(app).patch(`/api/surplus/${reservation2._id}/collect`).set('Authorization', `Bearer ${owner.token}`).send({});
+    expect(aliasCollect.status).toBe(404);
   });
 });
 
@@ -205,12 +228,55 @@ describe('Hardening and integration fixes', () => {
     const owner = await register('menuowner@b.com', 'secret1', 'owner');
     const r1 = (await request(app).post('/api/restaurants').set('Authorization', `Bearer ${owner.token}`).send({ name: 'R1', address: 'A', cuisine: 'Italian' })).body.data.restaurant;
     const r2 = (await request(app).post('/api/restaurants').set('Authorization', `Bearer ${owner.token}`).send({ name: 'R2', address: 'B', cuisine: 'Asian' })).body.data.restaurant;
+    await Restaurant.updateMany({ _id: { $in: [r1._id, r2._id] } }, { approvalStatus: 'approved', active: true });
     await request(app).post('/api/menu').set('Authorization', `Bearer ${owner.token}`).send({ restaurantId: r1._id, name: 'Pasta', category: 'Main', price: 9 });
     await request(app).post('/api/menu').set('Authorization', `Bearer ${owner.token}`).send({ restaurantId: r2._id, name: 'Noodles', category: 'Main', price: 8 });
     const res = await request(app).get('/api/menu').query({ restaurantId: r1._id });
     expect(res.status).toBe(200);
     expect(res.body.data.items).toHaveLength(1);
     expect(res.body.data.items[0].name).toBe('Pasta');
+  });
+
+  test('menu visibility follows restaurant status and requester role', async () => {
+    const owner = await register('visibility-owner@b.com', 'secret1', 'owner');
+    const otherOwner = await register('visibility-other@b.com', 'secret1', 'owner');
+    const customer = await register('visibility-customer@b.com', 'secret1');
+    const admin = await User.create({ name: 'Visibility Admin', email: 'visibility-admin@b.com', passwordHash: await authService.hashPassword('adminpass'), role: 'admin' });
+    const adminToken = (await request(app).post('/api/auth/login').send({ email: 'visibility-admin@b.com', password: 'adminpass' })).body.data.token;
+
+    const pendingRes = await request(app).post('/api/restaurants').set('Authorization', `Bearer ${owner.token}`).send({ name: 'Pending Menu', address: 'A', cuisine: 'Italian' });
+    const pending = pendingRes.body.data.restaurant;
+    await request(app).post('/api/menu').set('Authorization', `Bearer ${owner.token}`).send({ restaurantId: pending._id, name: 'Pending Pizza', category: 'Main', price: 10 });
+
+    const inactiveRes = await request(app).post('/api/restaurants').set('Authorization', `Bearer ${owner.token}`).send({ name: 'Inactive Menu', address: 'B', cuisine: 'Asian' });
+    const inactive = inactiveRes.body.data.restaurant;
+    await Restaurant.findByIdAndUpdate(inactive._id, { approvalStatus: 'approved', active: false });
+    await request(app).post('/api/menu').set('Authorization', `Bearer ${owner.token}`).send({ restaurantId: inactive._id, name: 'Inactive Soup', category: 'Main', price: 8 });
+
+    const approvedRes = await request(app).post('/api/restaurants').set('Authorization', `Bearer ${owner.token}`).send({ name: 'Approved Menu', address: 'C', cuisine: 'Mexican' });
+    const approved = approvedRes.body.data.restaurant;
+    await Restaurant.findByIdAndUpdate(approved._id, { approvalStatus: 'approved', active: true });
+    await request(app).post('/api/menu').set('Authorization', `Bearer ${owner.token}`).send({ restaurantId: approved._id, name: 'Approved Tacos', category: 'Main', price: 12 });
+
+    expect((await request(app).get(`/api/menu?restaurantId=${pending._id}`)).status).toBe(404);
+    expect((await request(app).get(`/api/menu?restaurantId=${pending._id}`).set('Authorization', `Bearer ${customer.token}`)).status).toBe(404);
+    expect((await request(app).get(`/api/menu?restaurantId=${pending._id}`).set('Authorization', `Bearer ${owner.token}`)).status).toBe(200);
+    expect((await request(app).get(`/api/menu?restaurantId=${pending._id}`).set('Authorization', `Bearer ${otherOwner.token}`)).status).toBe(403);
+    expect((await request(app).get(`/api/menu?restaurantId=${pending._id}`).set('Authorization', `Bearer ${adminToken}`)).status).toBe(200);
+
+    expect((await request(app).get(`/api/menu?restaurantId=${inactive._id}`).set('Authorization', `Bearer ${customer.token}`)).status).toBe(404);
+    expect((await request(app).get(`/api/menu?restaurantId=${inactive._id}`).set('Authorization', `Bearer ${owner.token}`)).status).toBe(200);
+
+    const publicList = await request(app).get('/api/menu');
+    expect(publicList.body.data.items.some((item) => item.name === 'Approved Tacos')).toBe(true);
+    expect(publicList.body.data.items.some((item) => item.name === 'Pending Pizza')).toBe(false);
+    expect(publicList.body.data.items.some((item) => item.name === 'Inactive Soup')).toBe(false);
+
+    const ownerList = await request(app).get('/api/menu').set('Authorization', `Bearer ${owner.token}`);
+    expect(ownerList.body.data.items.map((item) => item.name).sort()).toEqual(['Approved Tacos', 'Inactive Soup', 'Pending Pizza']);
+
+    const adminList = await request(app).get('/api/menu').set('Authorization', `Bearer ${adminToken}`);
+    expect(adminList.body.data.items).toHaveLength(3);
   });
 
   test('profile update cannot escalate role or status', async () => {

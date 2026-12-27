@@ -8,10 +8,37 @@ exports.getMenuItems = asyncHandler(async (req, res) => {
   if (restaurantId) {
     const restaurant = await Restaurant.findById(restaurantId);
     if (!restaurant) return ApiResponse.error(res, 'Restaurant not found', 404);
+
+    const role = req.user?.role;
+    if (role === 'admin') {
+      const items = await MenuItem.find({ restaurant: restaurantId });
+      return ApiResponse.success(res, { items });
+    }
+    if (role === 'owner') {
+      if (String(restaurant.owner) !== String(req.user._id)) {
+        return ApiResponse.error(res, 'Not authorized', 403);
+      }
+      const items = await MenuItem.find({ restaurant: restaurantId });
+      return ApiResponse.success(res, { items });
+    }
+    if (!restaurant.active || restaurant.approvalStatus !== 'approved') {
+      return ApiResponse.error(res, 'Restaurant not found', 404);
+    }
     const items = await MenuItem.find({ restaurant: restaurantId });
     return ApiResponse.success(res, { items });
   }
-  const items = await MenuItem.find();
+
+  const role = req.user?.role;
+  let restaurantQuery = {};
+  if (role === 'owner') {
+    restaurantQuery.owner = req.user._id;
+  } else if (role !== 'admin') {
+    restaurantQuery = { approvalStatus: 'approved', active: true };
+  }
+
+  const restaurants = await Restaurant.find(restaurantQuery).select('_id');
+  const restaurantIds = restaurants.map((restaurant) => restaurant._id);
+  const items = await MenuItem.find({ restaurant: { $in: restaurantIds } });
   ApiResponse.success(res, { items });
 });
 

@@ -8,7 +8,9 @@ exports.createOrder = asyncHandler(async (req, res) => {
   const { restaurantId, items } = req.body;
   if (!restaurantId || !Array.isArray(items) || items.length === 0) return ApiResponse.error(res, 'restaurantId and items required');
   const restaurant = await Restaurant.findById(restaurantId);
-  if (!restaurant) return ApiResponse.error(res, 'Restaurant not found', 404);
+  if (!restaurant || !restaurant.active || restaurant.approvalStatus !== 'approved') {
+    return ApiResponse.error(res, 'Restaurant not available', 404);
+  }
   // Aggregate duplicate menu items
   const aggregated = new Map();
   for (const item of items) {

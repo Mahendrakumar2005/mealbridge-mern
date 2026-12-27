@@ -79,69 +79,69 @@ Base URL: `http://localhost:5000/api`
 
 ### Auth
 
-- `POST /auth/register` â€” register with name, email, password, role (`customer` or `owner`; admin cannot self-register).
-- `POST /auth/login` â€” login, returns JWT.
+- `POST /auth/register` — register with name, email, password, role (`customer` or `owner`; admin cannot self-register).
+- `POST /auth/login` — login, returns JWT.
 
 ### Users
 
-- `GET /users/me` â€” get current user profile.
-- `PATCH /users/me` â€” update profile.
+- `GET /users/me` — get current user profile.
+- `PATCH /users/me` — update profile.
 
 ### Restaurants
 
-- `GET /restaurants` â€” list restaurants (search, cuisine filter, pagination).
-- `GET /restaurants/:id` â€” get restaurant details.
-- `POST /restaurants` â€” create restaurant (owner).
-- `PATCH /restaurants/:id` â€” update restaurant (owner or admin).
+- `GET /restaurants` — list restaurants (search, cuisine filter, pagination).
+- `GET /restaurants/:id` — get restaurant details.
+- `POST /restaurants` — create restaurant (owner).
+- `PATCH /restaurants/:id` — update restaurant (owner or admin).
 
 ### Menu
 
-- `GET /menu?restaurantId=:id` â€” list menu items for a restaurant.
-- `POST /menu` â€” create menu item (owner).
-- `PATCH /menu/:id` â€” update menu item.
-- `DELETE /menu/:id` â€” delete menu item.
+- `GET /menu?restaurantId=:id` — list menu items for a restaurant.
+- `POST /menu` — create menu item (owner).
+- `PATCH /menu/:id` — update menu item.
+- `DELETE /menu/:id` — delete menu item.
 
 ### Orders
 
-- `POST /orders` â€” create order from items and restaurantId.
-- `GET /orders` â€” list orders (customer sees own; owner sees orders for their restaurants; admin sees all).
-- `GET /orders/:id` â€” get order details.
-- `PATCH /orders/:id/status` â€” update order status (valid transitions only).
-- `PATCH /orders/:id/cancel` â€” cancel a pending order (customer).
+- `POST /orders` — create order from items and restaurantId.
+- `GET /orders` — list orders (customer sees own; owner sees orders for their restaurants; admin sees all).
+- `GET /orders/:id` — get order details.
+- `PATCH /orders/:id/status` — update order status (valid transitions only).
+- `PATCH /orders/:id/cancel` — cancel a pending order (customer).
 
 ### Surplus
 
-- `GET /surplus` â€” list surplus listings (search, restaurant filter).
-- `GET /surplus/:id` â€” get listing details.
-- `POST /surplus` â€” create listing (owner).
-- `PATCH /surplus/:id` â€” update listing.
-- `DELETE /surplus/:id` â€” remove listing.
-- `PATCH /surplus/:id/toggle` â€” pause/activate listing.
-- `POST /surplus/reserve` â€” reserve a listing (customer).
+- `GET /surplus` — list surplus listings (search, restaurant filter).
+- `GET /surplus/:id` — get listing details.
+- `POST /surplus` — create listing (owner).
+- `PATCH /surplus/:id` — update listing.
+- `DELETE /surplus/:id` — remove listing.
+- `PATCH /surplus/:id/toggle` — pause/activate listing.
+- `POST /surplus/reserve` — reserve a listing (customer).
 
 ### Reservations
 
-- `GET /reservations` â€” list reservations visible to the current user.
-- `POST /reservations/reserve` â€” reserve a surplus meal.
-- `PATCH /reservations/:id/cancel` â€” cancel a reservation.
-- `PATCH /reservations/:id/collect` â€” collect a reservation.
+- `GET /reservations` — list reservations visible to the current user.
+- `POST /reservations/reserve` — reserve a surplus meal.
+- `PATCH /reservations/:id/cancel` — cancel a reservation.
+- `PATCH /reservations/:id/collect` — collect a reservation.
 
 ### Admin
 
-- `GET /admin/users` â€” list users.
-- `PATCH /admin/users/:id/status` â€” suspend/activate user.
-- `GET /admin/restaurants` â€” list restaurants.
-- `PATCH /admin/listings/:id/status` â€” moderate a listing.
-- `GET /admin/orders` â€” list all orders.
-- `GET /admin/reservations` â€” list all surplus reservations.
+- `GET /admin/users` — list users.
+- `PATCH /admin/users/:id/status` — suspend/activate user.
+- `GET /admin/restaurants` — list restaurants.
+- `PATCH /admin/listings/:id/status` — moderate a listing.
+- `GET /admin/orders` — list all orders.
+- `GET /admin/reservations` — list all surplus reservations.
 
 ### Analytics
 
-- `GET /analytics/stats` â€” platform statistics.
+- `GET /analytics/stats` — platform statistics.
 
 ### Health
 
-- `GET /api/health` â€” health check.
+- `GET /api/health` — health check.
 
 ## Setup
 
@@ -239,8 +239,8 @@ npm run build --workspace frontend
 - Health endpoint: `GET https://mealbridge-mern.onrender.com/api/health` returns `{"success":true,"data":{"status":"ok"}}`
 - CORS: Render `CLIENT_URL` is set to the exact Vercel origin; `Access-Control-Allow-Origin: https://mealbridge-frontend.vercel.app` is returned.
 - Frontend `VITE_API_URL`: `https://mealbridge-mern.onrender.com/api` (embedded in the deployed production bundle).
-- Automated test results: 17/17 backend Jest tests, 2/2 frontend Vitest tests, frontend production build passed.
-- Live backend QA: 20/20 checks passed (auth, RBAC, restaurants, menu filtering, server-calculated orders, status transitions, surplus listings, reservations, profile).
+- Automated test results: 20/20 backend Jest tests, 2/2 frontend Vitest tests, frontend production build passed.
+- Live production API QA verifies health, analytics RBAC, menu visibility by restaurant status and role, owner isolation, admin visibility and moderation, canonical surplus reservation cancellation/collection, removed alias 404s, CORS origin enforcement, order workflow and status transitions, and safe validation/authentication/authorization error handling.
 - Live browser QA on the Vercel frontend: registration, login, auth persistence, restaurant/menu browsing, cart and checkout, order creation and cancellation, surplus reservation and cancellation, role-based route protection, owner dashboard, and admin dashboard (with listing moderation) passed with zero console errors on clean loads.
 
 ## Deployment Readiness
@@ -272,7 +272,7 @@ npm run build --workspace frontend
   - `NODE_ENV` — `production`
 - To deploy:
   1. Push this repository to GitHub.
-  2. Import the repository on Render and select the `mealbridge-api` web service (or deploy via `render.yaml`).
+  2. Import the repository on Render and select the `mealbridge-mern` web service (or deploy via `render.yaml`).
   3. Set the environment variables above in the Render dashboard.
   4. Deploy and verify `GET /api/health` returns `{"success":true,"data":{"status":"ok"}}`.
 
@@ -303,7 +303,12 @@ MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/mealbridge
 
 ## CodeZero
 
-CodeZero activity status: **not investigated**.
+A CodeZero task note is present in the working tree at
+`.code0/tasks/6b3064bd1e966c2ba1d857c5.md` (plan `6b3064bd1e966c2ba1d857c5`)
+with four remediation subtasks checked, corresponding to commit `3f49790`
+(analytics admin-only authorization, menu visibility, surplus route cleanup,
+and verification). Sign-in/activity recording on the Frigga assessment portal
+is outside this repository and is not claimed here.
 
 Official VS Code setup required for genuine assessment activity:
 
@@ -311,8 +316,6 @@ Official VS Code setup required for genuine assessment activity:
 2. Sign in only through the official Frigga sign-in flow.
 3. Open the MealBridge repository folder in VS Code.
 4. Use the supported CodeZero features for repository-aware exploration, review, and history.
-
-No CodeZero activity has been recorded or simulated.
 
 ## Git
 

@@ -310,4 +310,15 @@ describe('Hardening and integration fixes', () => {
     const rejected = await request(app).patch(`/api/restaurants/${created._id}/reject`).set('Authorization', `Bearer ${adminToken}`);
     expect(rejected.body.data.restaurant.approvalStatus).toBe('rejected');
   });
+
+  test('malformed identifiers return 400 instead of 500', async () => {
+    const customer = await register('cast-customer@b.com', 'secret1');
+    const res = await request(app)
+      .patch('/api/orders/not-an-object-id/status')
+      .set('Authorization', `Bearer ${customer.token}`)
+      .send({ status: 'accepted' });
+    expect(res.status).toBe(400);
+    expect(res.body.success).toBe(false);
+    expect(res.body.message).toBe('Invalid request data');
+  });
 });
